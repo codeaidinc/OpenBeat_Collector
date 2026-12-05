@@ -14,3 +14,20 @@ verify_report.txt
 build/
 dist/
 *.spec.bak
+
+# --- security baseline (CODEAID OSS公開セキュリティ設計書 §4 G2) ---
+# 秘密情報・認証情報を含み得るファイルをコミットしない（例示用の *.example は除く）
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+*.pem
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials.json
+service-account*.json
+.npmrc.local

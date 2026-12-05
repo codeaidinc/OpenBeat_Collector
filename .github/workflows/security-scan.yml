@@ -1,0 +1,48 @@
+# CODEAID OSS セキュリティ検査（Secrets・依存関係の既知脆弱性）
+# 根拠: CODEAID OSS公開セキュリティ設計書 §5（CI-A: 非信頼コードの検証）・§6（依存関係）・§10（公開後の脆弱性対応）
+# - 外部PRでも安全に動くよう、Secrets・書き込み権限・公開処理を一切使わない（permissions: contents: read のみ）
+# - Actionはタグではなくコミットハッシュで固定（タグ書き換えによる供給網攻撃への対策）
+# - 定期実行で検出したら失敗にし、GitHubの通知で気づけるようにする。PR/push時の依存関係検査は情報提供のみ
+name: security-scan
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: "17 21 * * *"  # 毎日 06:17 JST（公開リポジトリ）
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-scan-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  secrets:
+    name: Secrets（全Git履歴）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: TruffleHog（検証済み・未検証の鍵を検出したら失敗）
+        uses: trufflesecurity/trufflehog@ea68ca03c865c5f324e86e849ced20ed3cf9dbbb # v3.99.8
+        with:
+          version: 3.99.8
+          extra_args: --results=verified,unknown
+  dependencies:
+    name: 依存関係（OSVデータベース照合）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: ${{ github.event_name != 'schedule' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: OSV-Scanner（ロックファイルのみを読む。パッケージのインストールやスクリプト実行はしない）
+        uses: google/osv-scanner-action/osv-scanner-action@b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0
+        with:
+          scan-args: |-
+            --recursive
+            ./
